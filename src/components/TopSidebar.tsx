@@ -76,9 +76,24 @@ export function TopSidebar({ onCreatePost }: TopSidebarProps) {
       <SidebarFooter className="border-t">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton aria-label="設定" tooltip="設定" aria-disabled>
+            <SidebarMenuButton
+              render={<Link to={pages.settings.path} />}
+              isActive={Boolean(
+                matchPath({ path: pages.settings.path, end: true }, pathname),
+              )}
+              aria-current={
+                matchPath({ path: pages.settings.path, end: true }, pathname)
+                  ? "page"
+                  : undefined
+              }
+              aria-label="設定"
+              tooltip="設定"
+              onClick={() => setOpenMobile(false)}
+            >
               <Settings aria-hidden="true" />
-              <span className="group-data-[collapsible=icon]:hidden">設定</span>
+              <span className="group-data-[collapsible=icon]:hidden">
+                設定
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
