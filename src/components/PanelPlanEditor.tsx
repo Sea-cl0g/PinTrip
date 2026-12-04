@@ -1,27 +1,21 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { move } from "@dnd-kit/helpers";
-import { DragDropProvider } from "@dnd-kit/react";
-import { useSortable } from "@dnd-kit/react/sortable";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Uppy from "@uppy/core";
 import { format, isValid, parseISO } from "date-fns";
 import emojiRegex from "emoji-regex";
 import EmojiPicker, { EmojiStyle } from "emoji-picker-react";
-import { ArrowDown, ArrowLeft, Clock, Ellipsis, GripVertical, Image, MapPin, Trash2 } from "lucide-react";
+import { ArrowLeft, Ellipsis, Image } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { getPins } from "@/api/mock-api";
+import { PanelPlanItinerary, type ActiveItineraryRow } from "@/components/PanelPlanItinerary";
 import { StarButton } from "@/components/StarButton";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList,
-} from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Pin, Plan, PlanItem } from "@/types";
 
-const momentSuggestions = ["移動", "待ち合わせ", "休憩", "食事"];
 const suggestedEmojis = [
   { emoji: "⛩️", label: "神社" }, { emoji: "🌳", label: "公園" },
   { emoji: "☕", label: "カフェ" }, { emoji: "📷", label: "写真" },
@@ -65,14 +59,9 @@ function PlanEditorForm({ plan, onBack, onSave }: PanelPlanEditorProps) {
   const [items, setItems] = useState<PlanItem[]>(() =>
     [...(plan?.items ?? [])].sort((first, second) => first.position - second.position),
   );
-  const [nextItemId, setNextItemId] = useState(() =>
-    Math.min(0, ...items.map((item) => item.id)) - 1,
-  );
   const [pinOptions, setPinOptions] = useState<Pin[]>();
+  const [activeRow, setActiveRow] = useState<ActiveItineraryRow>(null);
   const [pinLoadFailed, setPinLoadFailed] = useState(false);
-  const [selectedPin, setSelectedPin] = useState("");
-  const [momentTitle, setMomentTitle] = useState("");
-  const [showMoment, setShowMoment] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const emojiPicker = useRef<HTMLDivElement>(null);
   const emojiPickerTrigger = useRef<HTMLButtonElement>(null);
@@ -126,26 +115,6 @@ function PlanEditorForm({ plan, onBack, onSave }: PanelPlanEditorProps) {
     return () => { active = false; };
   }, []);
 
-  function addItem(item: PlanItem) {
-    setItems((previous) => [...previous, item]);
-    setNextItemId((previous) => previous - 1);
-  }
-
-  function addPin() {
-    const pin = availablePins?.find((candidate) => String(candidate.id) === selectedPin);
-    if (!pin) return;
-    addItem({ id: nextItemId, type: "pin", position: items.length, pin, durationMinutes: null });
-    setSelectedPin("");
-  }
-
-  function addMoment() {
-    const title = momentTitle.trim();
-    if (!title) return;
-    addItem({ id: nextItemId, type: "moment", position: items.length, title, durationMinutes: null });
-    setMomentTitle("");
-    setShowMoment(false);
-  }
-
   function chooseImage(file: File) {
     if (!file.type.startsWith("image/") || file.type === "image/svg+xml" || /\.svgz?$/i.test(file.name)) {
       setImageError("SVG以外の画像を選択してください。");
@@ -165,7 +134,7 @@ function PlanEditorForm({ plan, onBack, onSave }: PanelPlanEditorProps) {
 
   function save(status: Plan["status"]) {
     return handleSubmit((fields) => {
-      if (status === "published" && hasDraftPin) return;
+      if (activeRow !== null || (status === "published" && hasDraftPin)) return;
       const submission = {
         ...fields,
         planId: plan?.id,
@@ -307,154 +276,26 @@ function PlanEditorForm({ plan, onBack, onSave }: PanelPlanEditorProps) {
           <Textarea id={`${formId}-body`} rows={3} placeholder="旅行の概要や見どころを入力" className={`rounded-lg ${inputClass}`} {...register("body")} />
         </div>
 
-        <div className="flex flex-col gap-3 border-t pt-4">
-          <h3 className="text-base font-semibold">立ち寄り先・ひとコマ</h3>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-28 flex-1">
-              <MapPin aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-primary" />
-              <select aria-label="追加するピン" value={selectedPin} onChange={(event) => setSelectedPin(event.target.value)} className="h-9 w-full rounded-lg border bg-card pr-1 pl-7 text-sm">
-                <option value="">ピンを選択</option>
-                {availablePins?.map((pin) => <option key={pin.id} value={pin.id}>{pin.title}</option>)}
-              </select>
-            </div>
-            <Button type="button" variant="outline" className="rounded-lg border-primary/60 bg-primary/5 text-primary" disabled={!selectedPin} onClick={addPin}>
-              <MapPin aria-hidden="true" />ピンを追加
-            </Button>
-            <Button type="button" variant="outline" className="rounded-lg" aria-expanded={showMoment} onClick={() => setShowMoment(!showMoment)}>
-              <ArrowDown aria-hidden="true" />ひとコマを追加
-            </Button>
-          </div>
-          {pinLoadFailed && <p role="alert" className="text-sm text-destructive">ピンを読み込めませんでした。</p>}
-          {!pinOptions && !pinLoadFailed && <p role="status" className="text-sm">ピンを読み込み中…</p>}
-          {showMoment && (
-            <div className="space-y-2">
-              <label htmlFor={`${formId}-moment`}>ひとコマの名前</label>
-              <Combobox
-                defaultOpen
-                items={momentSuggestions}
-                inputValue={momentTitle}
-                onInputValueChange={(value, details) => {
-                  if (details.reason === "input-change") setMomentTitle(value);
-                }}
-                onValueChange={(value) => {
-                  if (typeof value === "string") setMomentTitle(value);
-                }}
-              >
-                <ComboboxInput
-                  id={`${formId}-moment`}
-                  autoFocus
-                  className={`w-full ${inputClass}`}
-                  placeholder="候補を選択、または入力"
-                />
-                <ComboboxContent>
-                  <ComboboxEmpty>入力した名前で追加できます。</ComboboxEmpty>
-                  <ComboboxList>
-                    {(option: string) => <ComboboxItem key={option} value={option}>{option}</ComboboxItem>}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
-              <Button type="button" variant="outline" disabled={!momentTitle.trim()} onClick={addMoment}>行程に追加</Button>
-            </div>
-          )}
-          {items.length === 0 && (
-            <p className="text-xs text-muted-foreground">
-              ピンを選んで「ピンを追加」を押すか、「ひとコマを追加」で行程を作り始めましょう。
-            </p>
-          )}
-          {items.length > 1 && (
-            <p className="flex items-center gap-1 text-xs text-muted-foreground">
-              左の <GripVertical aria-hidden="true" className="size-4 shrink-0" /> をドラッグして並べ替え
-            </p>
-          )}
-          {items.length > 0 && (
-            <DragDropProvider onDragEnd={(event) => {
-              if (!event.canceled) setItems((previous) => move(previous, event));
-            }}>
-              <ol className="space-y-4">
-                {items.map((item, index) => (
-                  <SortablePlanItem
-                    key={item.id}
-                    item={item}
-                    index={index}
-                    onRemove={() => setItems((previous) => previous.filter(({ id }) => id !== item.id))}
-                    onDurationChange={(durationMinutes) => setItems((previous) =>
-                      previous.map((entry) => entry.id === item.id ? { ...entry, durationMinutes } : entry),
-                    )}
-                  />
-                ))}
-              </ol>
-            </DragDropProvider>
-          )}
-        </div>
+        <PanelPlanItinerary
+          items={items}
+          pins={availablePins ?? []}
+          activeRow={activeRow}
+          onActiveRowChange={setActiveRow}
+          onItemsChange={setItems}
+        />
+        {pinLoadFailed && <p role="alert" className="text-sm text-destructive">ピンを読み込めませんでした。予定名は自由に入力できます。</p>}
+        {!pinOptions && !pinLoadFailed && <p role="status" className="text-sm">ピンを読み込み中…</p>}
 
         {hasDraftPin && <p className="text-sm text-muted-foreground">下書きのピンを含む旅行計画は公開できません。</p>}
         <div className="flex flex-wrap gap-2">
           {plan?.status !== "published" && (
-            <Button type="button" variant="outline" onClick={save("draft")}>下書き保存</Button>
+            <Button type="button" variant="outline" disabled={activeRow !== null} onClick={save("draft")}>下書き保存</Button>
           )}
-          <Button type="submit" disabled={hasDraftPin}>{plan?.status === "published" ? "変更を保存" : "公開"}</Button>
+          <Button type="submit" disabled={hasDraftPin || activeRow !== null}>{plan?.status === "published" ? "変更を保存" : "公開"}</Button>
         </div>
+        {activeRow !== null && <p className="text-xs text-muted-foreground">行程の変更を反映してから旅行計画を保存できます。</p>}
         {feedback && <p role="status" className="text-sm">{feedback}</p>}
       </form>
     </section>
-  );
-}
-
-function SortablePlanItem({ item, index, onRemove, onDurationChange }: {
-  item: PlanItem;
-  index: number;
-  onRemove: () => void;
-  onDurationChange: (durationMinutes: number | null) => void;
-}) {
-  const { ref, handleRef } = useSortable({ id: item.id, index });
-  const isMoment = item.type === "moment";
-  const title = isMoment ? item.title : item.pin?.title ?? "ピンが見つかりません";
-  return (
-    <li
-      ref={ref}
-      className={`relative flex items-center gap-2 rounded-xl border p-2 shadow-sm
-        after:pointer-events-none after:absolute after:top-full after:left-6 after:h-4 after:w-px after:bg-primary/55
-        before:pointer-events-none before:absolute before:top-[calc(100%+0.3rem)] before:left-[1.25rem] before:z-10 before:size-2 before:rounded-full before:border before:border-primary before:bg-card
-        last:before:hidden last:after:hidden ${isMoment ? "bg-primary/10" : "bg-card"}`}
-    >
-      <Button
-        ref={handleRef}
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="shrink-0 cursor-grab touch-none rounded-lg hover:bg-primary/10 focus-visible:bg-primary/10 active:cursor-grabbing active:bg-primary/15"
-        aria-label={`${title}を並べ替える`}
-      >
-        <GripVertical aria-hidden="true" />
-      </Button>
-      <span aria-hidden="true" className={`grid size-11 shrink-0 place-items-center rounded-xl text-2xl ${isMoment ? "bg-primary/15" : "bg-primary/5"}`}>
-        {isMoment ? <ArrowDown className="size-5" /> : item.pin?.emoji || <MapPin className="size-5" />}
-      </span>
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm font-semibold wrap-break-word">{title}</p>
-        {(isMoment || item.pin) && (
-          <label className="inline-flex max-w-full items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground">
-            <Clock aria-hidden="true" className="size-3 shrink-0" />
-            {isMoment ? "時間" : "滞在"}
-            <Input
-              type="number"
-              className="h-6 w-12 bg-card px-1 text-xs tabular-nums"
-              min={0}
-              step={1}
-              value={item.durationMinutes ?? ""}
-              onChange={(event) => {
-                const value = event.target.valueAsNumber;
-                onDurationChange(Number.isFinite(value) && value >= 0 ? value : null);
-              }}
-            />
-            分
-          </label>
-        )}
-      </div>
-      <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 self-start" aria-label={`${title}を削除`} onClick={onRemove}>
-        <Trash2 aria-hidden="true" />
-      </Button>
-    </li>
   );
 }
