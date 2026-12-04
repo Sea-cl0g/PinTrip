@@ -74,6 +74,8 @@ function PlanEditorForm({ plan, onBack, onSave }: PanelPlanEditorProps) {
   const [momentTitle, setMomentTitle] = useState("");
   const [showMoment, setShowMoment] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const emojiPicker = useRef<HTMLDivElement>(null);
+  const emojiPickerTrigger = useRef<HTMLButtonElement>(null);
   const [feedback, setFeedback] = useState("");
   const [isStarred, setIsStarred] = useState(false);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -97,6 +99,23 @@ function PlanEditorForm({ plan, onBack, onSave }: PanelPlanEditorProps) {
   const hasDraftPin = items.some((item) => item.type === "pin" && item.pin?.status === "draft");
   const publishedDate = plan?.publishedAt ? parseISO(plan.publishedAt) : null;
   const availablePins = pinOptions?.filter((pin) => plan?.status !== "published" || pin.status !== "draft");
+
+  useEffect(() => {
+    if (!showEmojiPicker) return;
+
+    function closeOnOutsidePress(event: PointerEvent) {
+      const path = event.composedPath();
+      if (
+        (emojiPicker.current && path.includes(emojiPicker.current)) ||
+        (emojiPickerTrigger.current && path.includes(emojiPickerTrigger.current))
+      ) return;
+
+      setShowEmojiPicker(false);
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePress, true);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePress, true);
+  }, [showEmojiPicker]);
 
   useEffect(() => {
     let active = true;
@@ -264,20 +283,22 @@ function PlanEditorForm({ plan, onBack, onSave }: PanelPlanEditorProps) {
             {emoji && !suggestedEmojis.some(({ emoji: option }) => option === emoji) && (
               <span className="px-1 text-lg" aria-label="選択中の絵文字">{emoji}</span>
             )}
-            <Button type="button" variant="outline" size="icon" className="h-9 w-10 rounded-full bg-card" aria-label="その他の絵文字" aria-expanded={showEmojiPicker} onClick={() => setShowEmojiPicker(!showEmojiPicker)}>
+            <Button ref={emojiPickerTrigger} type="button" variant="outline" size="icon" className="h-9 w-10 rounded-full bg-card" aria-label="その他の絵文字" aria-expanded={showEmojiPicker} onClick={() => setShowEmojiPicker((open) => !open)}>
               <Ellipsis aria-hidden="true" />
             </Button>
           </div>
           {showEmojiPicker && (
-            <EmojiPicker
-              emojiStyle={EmojiStyle.NATIVE}
-              width="100%"
-              height={320}
-              onEmojiClick={({ emoji: selected }) => {
-                setValue("emoji", selected, { shouldValidate: true });
-                setShowEmojiPicker(false);
-              }}
-            />
+            <div ref={emojiPicker}>
+              <EmojiPicker
+                emojiStyle={EmojiStyle.NATIVE}
+                width="100%"
+                height={320}
+                onEmojiClick={({ emoji: selected }) => {
+                  setValue("emoji", selected, { shouldValidate: true });
+                  setShowEmojiPicker(false);
+                }}
+              />
+            </div>
           )}
           {errors.emoji && <p id={`${formId}-emoji-error`} role="alert" className="text-sm text-destructive">{errors.emoji.message}</p>}
         </div>
