@@ -2,11 +2,14 @@ import { useEffect, useId, useState } from "react";
 
 import { getPlans } from "@/api/mock-api";
 import { StarButton } from "@/components/StarButton";
+import { Button } from "@/components/ui/button";
 import type { Plan } from "@/types";
 
 type PanelPlanListProps = {
   currentUserId: number;
   onSelectPlan: (plan: Plan) => void;
+  onCreatePlan?: () => void;
+  savedPlans?: Plan[];
 };
 
 type PlanListState =
@@ -20,7 +23,7 @@ const publicationDateFormatter = new Intl.DateTimeFormat("ja-JP", {
   day: "2-digit",
 });
 
-export function PanelPlanList({ currentUserId, onSelectPlan }: PanelPlanListProps) {
+export function PanelPlanList({ currentUserId, onSelectPlan, onCreatePlan, savedPlans = [] }: PanelPlanListProps) {
   const titleId = useId();
   const [state, setState] = useState<PlanListState>({ status: "loading" });
   const [starredPlanIds, setStarredPlanIds] = useState<number[]>([]);
@@ -42,9 +45,9 @@ export function PanelPlanList({ currentUserId, onSelectPlan }: PanelPlanListProp
     };
   }, []);
 
-  const ownPlans = state.status === "ready"
-    ? state.plans.filter((plan) => plan.author.id === currentUserId)
-    : [];
+  const savedIds = new Set(savedPlans.map(({ id }) => id));
+  const mockPlans = state.status === "ready" ? state.plans.filter(({ id }) => !savedIds.has(id)) : [];
+  const ownPlans = [...savedPlans, ...mockPlans].filter((plan) => plan.author.id === currentUserId);
 
   function toggleStar(planId: number) {
     setStarredPlanIds((previous) =>
@@ -57,6 +60,7 @@ export function PanelPlanList({ currentUserId, onSelectPlan }: PanelPlanListProp
   return (
     <section aria-labelledby={titleId} className="space-y-4 p-4">
       <h2 id={titleId} className="text-lg font-semibold">旅行計画</h2>
+      {onCreatePlan && <Button type="button" onClick={onCreatePlan}>旅行計画を追加</Button>}
 
       {state.status === "loading" && (
         <p role="status" className="text-sm text-muted-foreground">読み込み中…</p>
