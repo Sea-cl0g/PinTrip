@@ -18,19 +18,25 @@ export interface Pin {
   author: PublicUser;
 }
 
-export interface PlanPinItem {
+export type PlanItemCategory = "transport" | "meal" | "sightseeing" | "activity" | "break" | "lodging";
+
+interface PlanItemBase {
   id: number;
-  type: "pin";
   position: number;
   durationMinutes: number | null;
+  category?: PlanItemCategory;
+  startTime?: string;
+  endTime?: string;
+}
+
+export interface PlanPinItem extends PlanItemBase {
+  type: "pin";
+  title?: string;
   pin: Pin | null;
 }
 
-export interface PlanMomentItem {
-  id: number;
+export interface PlanMomentItem extends PlanItemBase {
   type: "moment";
-  position: number;
-  durationMinutes: number | null;
   title: string;
 }
 
